@@ -55,6 +55,24 @@ CREATE TABLE events (
 CREATE INDEX events_starts_at_idx ON events (starts_at);
 CREATE INDEX events_ends_at_idx ON events (ends_at);
 
+CREATE TABLE tags (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name            text NOT NULL,
+
+    CONSTRAINT tags_name_key UNIQUE (name)
+);
+
+CREATE TABLE event_tags (
+    event_id        bigint NOT NULL,
+    tag_id          bigint NOT NULL,
+
+    CONSTRAINT event_tags_pkey PRIMARY KEY (event_id, tag_id),
+    CONSTRAINT event_tags_event_fk FOREIGN KEY (event_id)
+        REFERENCES events (id) ON DELETE CASCADE,
+    CONSTRAINT event_tags_tag_fk FOREIGN KEY (tag_id)
+        REFERENCES tags (id) ON DELETE CASCADE
+);
+
 CREATE TABLE registrations (
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     event_id        bigint NOT NULL REFERENCES events (id) ON DELETE CASCADE,
@@ -65,3 +83,19 @@ CREATE TABLE registrations (
 
 CREATE UNIQUE INDEX registrations_one_active on registrations (event_id, user_id)
     WHERE status = 'active';
+
+CREATE TABLE reviews (
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id        bigint NOT NULL,
+    user_id         bigint NOT NULL,
+    rating          smallint NOT NULL,
+    review_text     text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT reviews_rating_between_1_and_5 CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT reviews_one_per_student_per_event UNIQUE (event_id, user_id),
+    CONSTRAINT reviews_event_fk FOREIGN KEY (event_id)
+        REFERENCES events (id) ON DELETE CASCADE,
+    CONSTRAINT reviews_user_fk FOREIGN KEY (user_id)
+        REFERENCES users (id) ON DELETE CASCADE
+);
