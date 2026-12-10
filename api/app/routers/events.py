@@ -5,10 +5,10 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, with_expression
 
 from app.db import SessionDep, violated_constraint
-from app.models import Club, Event, Room
+from app.models import FREE_SEATS, Club, Event, Registration, Room
 from app.schemas import ErrorResponse, EventCreate, EventPage, EventRead, EventUpdate
 
 router = APIRouter(prefix="/api/events", tags=["Мероприятия"])
@@ -18,10 +18,23 @@ CONFLICT = {409: {"model": ErrorResponse, "description": "Нарушено би�
 
 TOMSK = timezone(timedelta(hours=7))  # часовой пояс вуза: границы дат в фильтрах
 ACTIVE = ("pending", "published")     # статусы, при которых мероприятие держит аудиторию
+FOR_READ = (with_expression(Event.free_seats, FREE_SEATS),)
 
 
 def get_event_or_404(session: Session, event_id: int) -> Event:
     event = session.get(Event, event_id)
+    if event is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Мероприятие не найдено")
+    return event
+
+
+def load_for_read(session: Session, event_id: int) -> Event:
+    event = session.scalar(
+        select(Event)
+        .options(*FOR_READ)
+        .where(Event.id == event_id)
+        .execution_options(populate_existing=True)
+    )
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Мероприятие не найдено")
     return event
@@ -92,14 +105,17 @@ def list_events(
 
     total = session.scalar(select(func.count()).select_from(query.subquery()))
     items = session.scalars(
-        query.order_by(Event.starts_at, Event.id).offset((page - 1) * size).limit(size)
+        query.options(*FOR_READ)
+        .order_by(Event.starts_at, Event.id)
+        .offset((page - 1) * size)
+        .limit(size)
     ).all()
     return {"items": items, "total": total, "page": page, "size": size}
 
 
 @router.get("/{event_id}", response_model=EventRead, responses=NOT_FOUND, summary="Одно мероприятие")
 def get_event(event_id: int, session: SessionDep):
-    return get_event_or_404(session, event_id)
+    return load_for_read(session, event_id)
 
 
 @router.post(
@@ -120,7 +136,7 @@ def create_event(payload: EventCreate, session: SessionDep):
     event = Event(**data, author=club.organizers[0])
     session.add(event)
     commit_or_409(session)
-    return event
+    return load_for_read(session, event.id)
 
 
 @router.patch(
@@ -143,7 +159,7 @@ def update_event(event_id: int, payload: EventUpdate, session: SessionDep):
     for name, value in checked.items():
         setattr(event, name, value)
     commit_or_409(session)
-    return event
+    return load_for_read(session, event_id)
 
 
 @router.delete(
@@ -154,4 +170,34 @@ def update_event(event_id: int, payload: EventUpdate, session: SessionDep):
 )
 def delete_event(event_id: int, session: SessionDep):
     session.delete(get_event_or_404(session, event_id))
+    session.commit()
+
+
+@router.delete(
+    "/{event_id}/registrations/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        404: {"model": ErrorResponse, "description": "Активная запись не найдена"},
+        409: {"model": ErrorResponse, "description": "Мероприятие уже началось"},
+    },
+    summary="Отменить запись",
+)
+def cancel_registration(event_id: int, user_id: int, session: SessionDep):
+    row = session.execute(
+        select(Registration, Event)
+        .join(Event, Event.id == Registration.event_id)
+        .where(
+            Registration.event_id == event_id,
+            Registration.user_id == user_id,
+            Registration.status == "active",
+        )
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Активная запись не найдена")
+
+    registration, event = row
+    if event.starts_at <= datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Мероприятие уже началось")
+
+    registration.status = "cancelled"
     session.commit()

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import Club, Event, Registration, Room, User
+from app.models import Club, Event, Registration, Room, Tag, User
 
 TOMSK = timezone(timedelta(hours=7))
 
@@ -37,25 +37,35 @@ def main() -> None:
         cowork = Room(name="Коворкинг", building="Научная библиотека", capacity=25)
         session.add_all([r214, r101, cowork])
 
+        lecture_tag = Tag(name="лекция")
+        it_tag = Tag(name="IT")
+        tournament_tag = Tag(name="турнир")
+        cinema_tag = Tag(name="кино")
+        session.add_all([lecture_tag, it_tag, tournament_tag, cinema_tag])
+
         yandex = Event(
             club=it_club, room=r214, author=irina, title="Как устроен поиск Яндекса",
             description="Лекция выпускника о поисковых системах",
             starts_at=nov(20, 18), ends_at=nov(20, 20), capacity=40, status="published",
+            tags=[lecture_tag, it_tag],
         )
         tournament = Event(
             club=chess, room=r101, author=gleb, title="Турнир по шахматам",
             description="Блиц, контроль 5+3",
             starts_at=nov(22, 12), ends_at=nov(22, 16), capacity=64, status="published",
+            tags=[tournament_tag],
         )
         git = Event(
             club=it_club, room=cowork, author=irina, title="Мастер-класс: Git без боли",
             description="Ветки, слияния и как не потерять работу",
             starts_at=nov(24, 17), ends_at=nov(24, 19), capacity=2, status="published",
+            tags=[it_tag],
         )
         stalker = Event(
             club=cinema, room=r214, author=irina, title="Кино: «Сталкер»",
             description="Показ и обсуждение",
             starts_at=nov(27, 18), ends_at=nov(27, 20, 45), capacity=40, status="pending",
+            tags=[cinema_tag],
         )
         cancelled = Event(
             club=chess, room=r214, author=gleb, title="Разбор партий чемпионата",
@@ -72,7 +82,10 @@ def main() -> None:
         ])
 
         session.commit()
-        print("Демо-данные загружены: 7 пользователей, 3 клуба, 3 аудитории, 5 мероприятий, 4 записи")
+        print(
+            "Демо-данные загружены: 7 пользователей, 3 клуба, 3 аудитории, "
+            "5 мероприятий, 4 записи, 4 тега"
+        )
 
 
 if __name__ == "__main__":
