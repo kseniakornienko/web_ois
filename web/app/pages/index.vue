@@ -8,11 +8,32 @@ const config = useRuntimeConfig()
 
 const clubId = computed(() => Number(route.query.club) || undefined)
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const nextSevenDays = computed(() => route.query.days === '7')
+
+function tomskDate(date: Date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tomsk',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+const today = useState('tomsk-today', () => tomskDate(new Date()))
+const inSevenDays = computed(() =>
+  tomskDate(new Date(new Date(`${today.value}T12:00:00+07:00`).getTime() + 7 * 86_400_000)),
+)
 
 const { data: clubs } = await useFetch<Club[]>('/api/clubs')
 
 const { data: afisha, error } = await useFetch<EventPage>('/api/events', {
-  query: { club_id: clubId, page, size: PAGE_SIZE },
+  query: {
+    club_id: clubId,
+    date_from: computed(() => nextSevenDays.value ? today.value : undefined),
+    date_to: computed(() => nextSevenDays.value ? inSevenDays.value : undefined),
+    page,
+    size: PAGE_SIZE,
+  },
 })
 
 if (error.value) {
@@ -21,9 +42,10 @@ if (error.value) {
 
 const pages = computed(() => Math.ceil((afisha.value?.total ?? 0) / PAGE_SIZE))
 
-function afishaLink(club?: number, toPage = 1) {
+function afishaLink(club?: number, toPage = 1, days = nextSevenDays.value) {
   const query: Record<string, string> = {}
   if (club) query.club = String(club)
+  if (days) query.days = '7'
   if (toPage > 1) query.page = String(toPage)
   return { path: '/', query }
 }
@@ -56,6 +78,15 @@ useSeoMeta({
         :class="{ 'chip--active': club.id === clubId }"
       >
         {{ club.name }}
+      </NuxtLink>
+    </nav>
+
+    <nav class="filters filters--dates" aria-label="Даты">
+      <NuxtLink :to="afishaLink(clubId, 1, false)" class="chip" :class="{ 'chip--active': !nextSevenDays }">
+        Все даты
+      </NuxtLink>
+      <NuxtLink :to="afishaLink(clubId, 1, true)" class="chip" :class="{ 'chip--active': nextSevenDays }">
+        Ближайшие 7 дней
       </NuxtLink>
     </nav>
 
