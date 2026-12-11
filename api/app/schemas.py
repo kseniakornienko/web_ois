@@ -77,6 +77,14 @@ class Participant(BaseModel):
     email: str
     created_at: AwareDatetime
 
+
+class MyRegistration(BaseModel):
+    registration_id: int
+    event_id: int
+    title: str
+    starts_at: AwareDatetime
+    room: Room
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -93,3 +101,12 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(examples=["new.student@tsu.ru"])
     password: str = Field(examples=["correct password"])
+
+
+class PasswordChangeRequest(BaseModel):
+    old_password: str = Field(examples=["correct horse battery"])
+    new_password: str = Field(
+        min_length=15,
+        max_length=128,
+        examples=["new correct horse battery"],
+    )
