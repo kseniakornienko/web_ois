@@ -6,13 +6,15 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from starlette.concurrency import run_in_threadpool
 
 from app.db import SessionLocal
-from app.live import hub, seats_snapshot
+from app.live import hub, seats_snapshot, viewers_hub
 
 router = APIRouter(prefix="/api/live", tags=["Реальное время"])
+
 
 def load_snapshot() -> list[dict]:
     with SessionLocal() as session:
         return seats_snapshot(session)
+
 
 @router.get("/seats", response_class=EventSourceResponse, summary="Поток свободных мест")
 async def seats_stream() -> AsyncIterable[ServerSentEvent]:
@@ -25,3 +27,18 @@ async def seats_stream() -> AsyncIterable[ServerSentEvent]:
             yield ServerSentEvent(event="seats", raw_data=payload)
     finally:
         hub.unsubscribe(subscription)
+
+
+@router.get(
+    "/events/{event_id}/viewers",
+    response_class=EventSourceResponse,
+    summary="Сколько зрителей сейчас смотрят мероприятие",
+)
+async def viewers_stream(event_id: int) -> AsyncIterable[ServerSentEvent]:
+    subscription = viewers_hub.subscribe(event_id)
+    try:
+        while True:
+            count = await subscription.queue.get()
+            yield ServerSentEvent(event="viewers", data={"viewers": count}, retry=3000)
+    finally:
+        viewers_hub.unsubscribe(subscription)

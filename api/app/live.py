@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from dataclasses import dataclass, field
 
@@ -11,20 +10,21 @@ from app.db import DATABASE_URL
 from app.models import FREE_SEATS, Event
 
 CHANNEL = "seats"
-logger= logging.getLogger("app.live")
+logger = logging.getLogger("app.live")
 
 LISTEN_DSN = make_url(DATABASE_URL).set(drivername="postgresql").render_as_string(hide_password=False)
 
-def notify_seats(session: Session, event_id: int) -> None:
-    free = session.scalar(select(FREE_SEATS).where(Event.id == event_id))
-    payload = json.dumps({"event_id": event_id, "free_seats": free})
-    session.execute(select(func.pg_notify(CHANNEL, payload)))
 
 def seats_snapshot(session: Session) -> list[dict]:
     rows = session.execute(
-        select(Event.id, FREE_SEATS).where(Event.status == "published", Event.starts_at > func.now())
+        select(Event.id, FREE_SEATS, Event.status)
+        .where(Event.status == "published", Event.starts_at > func.now())
     ).all()
-    return [{"event_id": event_id, "free_seats": free} for event_id, free in rows]
+    return [
+        {"event_id": event_id, "free_seats": free, "status": status}
+        for event_id, free, status in rows
+    ]
+
 
 @dataclass(eq=False)
 class Subscription:
@@ -33,7 +33,6 @@ class Subscription:
 
 
 class SeatsHub:
-
     def __init__(self) -> None:
         self._subscriptions: set[Subscription] = set()
 
@@ -71,3 +70,47 @@ class SeatsHub:
                 await asyncio.sleep(2)
 
 hub = SeatsHub()
+
+
+@dataclass(eq=False)
+class ViewerSubscription:
+    event_id: int
+    queue: asyncio.Queue[int] = field(default_factory=lambda: asyncio.Queue(maxsize=10))
+
+
+class ViewersHub:
+    """Счётчики зрителей одного процесса API."""
+
+    def __init__(self) -> None:
+        self._subscriptions: dict[int, set[ViewerSubscription]] = {}
+
+    def count(self, event_id: int) -> int:
+        return len(self._subscriptions.get(event_id, ()))
+
+    def subscribe(self, event_id: int) -> ViewerSubscription:
+        subscription = ViewerSubscription(event_id=event_id)
+        self._subscriptions.setdefault(event_id, set()).add(subscription)
+        self._publish_count(event_id)
+        return subscription
+
+    def unsubscribe(self, subscription: ViewerSubscription) -> None:
+        subscriptions = self._subscriptions.get(subscription.event_id)
+        if subscriptions is None:
+            return
+        subscriptions.discard(subscription)
+        if subscriptions:
+            self._publish_count(subscription.event_id)
+        else:
+            self._subscriptions.pop(subscription.event_id, None)
+
+    def _publish_count(self, event_id: int) -> None:
+        subscriptions = self._subscriptions.get(event_id, set())
+        count = len(subscriptions)
+        for subscription in list(subscriptions):
+            try:
+                subscription.queue.put_nowait(count)
+            except asyncio.QueueFull:
+                subscriptions.discard(subscription)
+
+
+viewers_hub = ViewersHub()

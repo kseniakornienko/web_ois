@@ -30,6 +30,9 @@ const description = computed(() =>
     event.value ? `${when.value}, ${event.value.room.name}. ${event.value.description}` : '',
 )
 
+const currentStatus = useEventStatus(() => event.value!)
+const viewers = useEventViewers(() => Number(route.params.id))
+
 useSeoMeta({
   title: () => event.value?.title,
   description,
@@ -50,7 +53,10 @@ useSeoMeta({
   <article v-if="event" class="event">
     <NuxtLink to="/" class="back">← Вся афиша</NuxtLink>
     <p class="card__club">{{ event.club?.name }}</p>
+    <p v-if="currentStatus !== 'published'" class="badge">{{ STATUS[currentStatus] ?? currentStatus }}</p>
     <h1>{{ event.title }}</h1>
+
+    <p class="viewers">Сейчас смотрят: {{ viewers }}</p>
 
     <dl class="facts">
       <dt>Когда</dt>
@@ -63,6 +69,6 @@ useSeoMeta({
 
     <p class="event__description">{{ event.description }}</p>
 
-    <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+    <RegisterButton v-if="currentStatus === 'published'" :event="event" @changed="refresh()" />
   </article>
 </template>
