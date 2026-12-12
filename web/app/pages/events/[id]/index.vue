@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { EventItem } from '~/types/api'
+import type { EventItem, Participant } from '~/types/api'
 
 const route = useRoute()
 const config = useRuntimeConfig()
+const user = useUser()
 
 const { data: event, error, refresh } = await useFetch<EventItem>(() => `/api/events/${route.params.id}`)
 
@@ -16,18 +17,20 @@ if (error.value) {
   })
 }
 
-const STATUS: Record<string, string> = {
-  pending: 'На модерации',
-  rejected: 'Отклонено',
-  cancelled: 'Отменено',
-}
-
 const when = computed(() =>
-    event.value ? `${formatDate(event.value.starts_at)}, ${formatTimeRange(event.value.starts_at, event.value.ends_at)}` : '',
+  event.value ? `${formatDate(event.value.starts_at)}, ${formatTimeRange(event.value.starts_at, event.value.ends_at)}` : '',
 )
 
 const description = computed(() =>
-    event.value ? `${when.value}, ${event.value.room.name}. ${event.value.description}` : '',
+  event.value ? `${when.value}, ${event.value.room.name}. ${event.value.description}` : '',
+)
+
+const canManage = computed(() => user.value?.role === 'admin'
+  || (user.value?.role === 'organizer' && user.value.clubs.some(club => club.id === event.value?.club_id)))
+
+const { data: participants, status: participantsStatus, error: participantsError } = await useFetch<Participant[]>(
+  () => `/bff/events/${route.params.id}/participants`,
+  { server: false, immediate: canManage.value },
 )
 
 useSeoMeta({
@@ -65,6 +68,23 @@ useSeoMeta({
 
     <p class="event__description">{{ event.description }}</p>
 
+    <NuxtLink v-if="canManage" class="button button--ghost event__edit" :to="`/events/${event.id}/edit`">
+      Изменить
+    </NuxtLink>
+
     <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+
+    <section v-if="canManage" class="participants">
+      <h2>Участники ({{ participants?.length ?? 0 }})</h2>
+      <p v-if="participantsStatus === 'pending'">Загружаем список…</p>
+      <p v-else-if="participantsError" class="form__error">Не удалось загрузить участников</p>
+      <p v-else-if="!participants?.length" class="empty">Пока никто не записался</p>
+      <ol v-else class="participants__list">
+        <li v-for="participant in participants" :key="participant.user_id">
+          <strong>{{ participant.full_name }}</strong>
+          <time :datetime="participant.created_at">{{ formatDateTime(participant.created_at) }}</time>
+        </li>
+      </ol>
+    </section>
   </article>
 </template>

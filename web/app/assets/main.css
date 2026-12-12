@@ -90,6 +90,8 @@ a { color: var(--accent-ink); }
   background: var(--surface); color: var(--ink);
 }
 .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field__hint { color: var(--muted); font-size: 0.875rem; font-weight: 400 !important; }
+.field__error { color: var(--warn); font-size: 0.875rem; font-weight: 400 !important; }
 .form__hint { color: var(--muted); margin: 0; }
 .form__error { color: var(--warn); margin: 0; }
 .button:disabled { opacity: 0.6; cursor: default; }
@@ -110,3 +112,10 @@ a.button { display: inline-block; text-decoration: none; }
   display: inline-block; margin: 0 0 16px; padding: 4px 12px; border-radius: 999px;
   background: #fdeee6; color: var(--warn); font-weight: 600;
 }
+
+.event__edit { margin-top: 24px; }
+.participants { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+.participants h2 { margin: 0 0 16px; }
+.participants__list { display: flex; flex-direction: column; gap: 10px; padding-left: 24px; }
+.participants__list li { padding-left: 6px; }
+.participants__list time { display: block; color: var(--muted); font-size: 0.875rem; }

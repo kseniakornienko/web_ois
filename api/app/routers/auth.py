@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/auth", tags=["Вход"])
 UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "Не выполнен вход"}}
 
 @router.post(
-    "/resister",
+    "/register",
     response_model=UserRead,
     status_code=status.HTTP_201_CREATED,
     responses={409: {"model": ErrorResponse, "description": "Email уже зарегистрирован"}},
